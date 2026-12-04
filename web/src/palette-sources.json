@@ -1,0 +1,12 @@
+{
+  "hkia": {
+    "path": "/palette.json",
+    "version": "200-reviewed-v1",
+    "sha256": "680e8ffe11351dc415e56fb8dad85affb1e3055235e2552de8ec13362611b96c"
+  },
+  "trend": {
+    "path": "/trend-colors/palette.json",
+    "version": "trend-48-20261204-v1",
+    "sha256": "552826d32cf7f12a68128c0aaeb2de04f213cadc78c8d0469559765fbfd42ece"
+  }
+}

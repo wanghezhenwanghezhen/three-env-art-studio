@@ -18,6 +18,9 @@ uniform vec3 key_direction, eye_position, view_axis;
 uniform float brush_unit;
 vec3 linear_frame;
 uniform float ortho, stops, saturation, temperature, blur, lineWidth, ratio, channelParam, strength;
+uniform float sceneContrast, aperture, focalDepth, shutter, shaftStrength, airScatter;
+uniform mat4 previousClip;
+uniform vec2 sunUV;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 // These names remain available to previously registered host snippets.
@@ -57,7 +60,9 @@ vec3 linear_rgb(vec3 value) {
 
 vec3 grade_linear(vec3 value) {
     value *= exp2(stops) * vec3(exp2(temperature * 0.3), 1.0, exp2(-temperature * 0.3));
-    return max(mix(vec3(dot(value, LUMA)), value, saturation), 0.0);
+    value = max(mix(vec3(dot(value, LUMA)), value, saturation), 0.0);
+    if(sceneContrast!=1.0) value = .18*pow(value/.18,vec3(sceneContrast));
+    return value;
 }
 
 vec3 apply_tone(vec3 value) {
@@ -88,9 +93,12 @@ vec3 matte_sample(vec2 uv) {
 #endif
 
 vec3 filtered_scene(vec2 uv, vec3 center_color) {
-    if (blur <= 0.0) return center_color;
+    if (blur <= 0.0 && aperture <= 0.0) return center_color;
     float z = eye(uv);
-    float radius = blur * smoothstep(focus.x, focus.y, z);
+    float plane=mix(focus.x,focus.y,focalDepth);
+    // Relative circle of confusion with a focal plane on either side of the subject.
+    float coc=clamp(abs(z-plane)/max(z,clip.x)*plane/max(.001,focus.y-focus.x),0.,1.);
+    float radius = max(blur * smoothstep(focus.x, focus.y, z),aperture*coc);
     if (radius <= 0.02) return center_color;
     vec3 sum = center_color;
     float weights = 1.0;
@@ -104,6 +112,52 @@ vec3 filtered_scene(vec2 uv, vec3 center_color) {
         weights += w;
     }
     return sum / weights;
+}
+
+vec3 motion_sample(vec2 uv,vec3 base){
+    if(shutter<=0.) return base;
+    float depth=texture2D(depthMap,uv).x;
+    vec4 prev=previousClip*clip_to_world*vec4(uv*2.-1.,depth*2.-1.,1.);
+    if(prev.w<=.000001)return base;
+    vec2 delta=(prev.xy/prev.w*.5+.5-uv)*shutter;
+    float pixels=length(delta/pixel)/ratio;
+    if(pixels<.35)return base;
+    delta*=min(1.,24./pixels);
+    vec3 sum=base;float total=1.,z=eye(uv);
+    for(int i=1;i<8;i++){
+      float t=float(i)/7.;
+      vec2 at=clamp(uv+delta*(t-.38),pixel*.5,1.-pixel*.5);
+      float dz=abs(eye(at)-z);
+      float w=(1.-.48*t)*(1.-.78*smoothstep(.01,.19,dz/max(z,.001)));
+      sum+=texture2D(colorMap,at).rgb*w;total+=w;
+    }
+    return sum/total;
+}
+
+vec3 airlight(vec2 uv,vec3 base){
+    if(airScatter<=0. && shaftStrength<=0.)return base;
+    float distanceGain=clamp(eye(uv)/max(focus.y,.001),0.,2.);
+    if(airScatter>0.){
+      // Single scattering approximation in scene-linear light. Wavelength-dependent
+      // extinction gives distant surfaces a different chromatic response from grey fog.
+      vec3 transmittance=exp(-vec3(.24,.48,.96)*distanceGain*airScatter);
+      float angle=.65+.35*exp(-1.4*length(uv-sunUV));
+      base=base*transmittance+vec3(.60,.77,.98)*(1.-transmittance)*angle;
+    }
+    if(shaftStrength<=0.)return base;
+    vec2 toward=sunUV-uv;
+    float visibility=0.,decay=1.;
+    for(int i=0;i<12;i++){
+      vec2 p=uv+toward*(float(i)+.5)/12.;
+      // The sky aperture and silhouettes occlude directional scattering.
+      bool outside=any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.)));
+      float sky=outside?1.:step(.9999995,texture2D(depthMap,p).x);
+      vec2 cloud=p*vec2(7.,10.);
+      float cover=.5+.5*sin(cloud.x+.8*sin(cloud.y))*cos(cloud.y-.5*cloud.x);
+      visibility+=sky*smoothstep(.27,.79,cover)*decay;
+      decay*=.92;
+    }
+    return base+shaftStrength*visibility*.032*min(1.,distanceGain)*vec3(1.,.84,.60);
 }
 
 #ifdef USE_EDGES
@@ -167,7 +221,7 @@ ${channel?.fragment ?? ''}
 
 void main() {
     vec4 scene_color = texture2D(colorMap, st);
-    linear_frame = grade_linear(filtered_scene(st, scene_color.rgb));
+    linear_frame = grade_linear(airlight(st,motion_sample(st,filtered_scene(st, scene_color.rgb))));
     vec3 output_rgb = apply_tone(linear_frame);
 #ifdef USE_STYLE
     vec2 css_px = gl_FragCoord.xy / ratio;
@@ -180,7 +234,7 @@ void main() {
 #endif
 #ifdef PIXEL_GRID
     vec2 cell_uv = (floor(css_px / channelParam) + 0.5) * channelParam * ratio * pixel;
-    paint_input = display_rgb(grade(filtered_scene(cell_uv, texture2D(colorMap, cell_uv).rgb)));
+    paint_input = display_rgb(grade(airlight(cell_uv,motion_sample(cell_uv,filtered_scene(cell_uv, texture2D(colorMap, cell_uv).rgb)))));
 #endif
     vec3 painted = paint(clamp(paint_input, 0.0, 1.0), edge_strength, css_px);
     output_rgb = linear_rgb(mix(display_color, clamp(painted, 0.0, 1.0), strength));
@@ -205,8 +259,12 @@ export function createPost(T,renderer,{channels=[]}={}){
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
   const uniforms={};
-  for(const key of ['colorMap','depthMap','ortho','stops','saturation','temperature','blur','lineWidth','ratio','channelParam','strength'])uniforms[key]={value:null};
-  for(const key of ['pixel','clip','focus'])uniforms[key]={value:new T.Vector2()};
+  for(const key of ['colorMap','depthMap','ortho','stops','saturation','temperature','blur','lineWidth','ratio','channelParam','strength',
+    'sceneContrast','aperture','focalDepth','shutter','shaftStrength','airScatter'])uniforms[key]={value:null};
+  for(const key of ['pixel','clip','focus','sunUV'])uniforms[key]={value:new T.Vector2()};
+  uniforms.previousClip={value:new T.Matrix4()};
+  const currentClip=new T.Matrix4(),previousClip=new T.Matrix4(),lightInView=new T.Vector3();
+  let lastCamera=null,lastScene=null,lastW=0,lastH=0,lastTime=0,cameraMotion=false;
   uniforms.clip_to_world={value:new T.Matrix4()};uniforms.world_to_paint={value:new T.Matrix4()};
   const anchorPosition=new T.Vector3();
   for(const key of ['key_direction','eye_position','view_axis'])uniforms[key]={value:new T.Vector3()};
@@ -238,27 +296,32 @@ export function createPost(T,renderer,{channels=[]}={}){
     }else if(target.width!==size.x||target.height!==size.y)target.setSize(size.x,size.y);
   }
   return {
-    render(scene,camera,values={},span=[10,100],{subject,isolatedStage=false}={}){
+    resetHistory(){lastCamera=null;lastScene=null;cameraMotion=false;},
+    render(scene,camera,values={},span=[10,100],{subject,isolatedStage=false,time=performance.now()/1000}={}){
       if(closed)throw new Error('后处理通道已释放');
       if(renderer.getRenderTarget())throw new Error('此末端通道需要画布作为输出目标');
-      const {exposure=0,saturation=1,temperature=0,blur=0}=values;
+      const {exposure=0,saturation=1,temperature=0,blur=0,contrast=1,dof=0,focusDistance=.5,motionBlur=0,cloudShafts=0,scattering=0}=values;
+      renderer.getDrawingBufferSize(size);camera.updateWorldMatrix(true,false);
+      currentClip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+      cameraMotion=motionBlur>0 && lastCamera===camera && lastScene===scene && size.x===lastW && size.y===lastH
+        && time>=lastTime && time-lastTime<.33 && !currentClip.equals(previousClip);
+      uniforms.previousClip.value.copy(previousClip);previousClip.copy(currentClip);
+      lastCamera=camera;lastScene=scene;lastW=size.x;lastH=size.y;lastTime=time;
       const requested=values.style??'none',mix=values.styleMix??styleDefaults.styleMix;
       if(requested!=='none'&&!catalog.has(requested))throw new Error('未知画风 '+requested);
       style=mix>0?requested:'none';
       usesSubject=!!subject && (style==='painted'||style==='watercolor');
       if(!usesSubject){subjectDepth.release();uniforms.subject_depth.value=null;}
-      if(style==='none'&&!blur&&!exposure&&saturation===1&&!temperature){
+      if(style==='none'&&!blur&&!dof&&!cameraMotion&&!cloudShafts&&!scattering&&!exposure&&saturation===1&&contrast===1&&!temperature){
         release();renderer.render(scene,camera);return;
       }
-      renderer.getDrawingBufferSize(size);
-      const channel=catalog.get(style),depth=!!channel?.depth||blur>0;
+      const channel=catalog.get(style),depth=!!channel?.depth||blur>0||dof>0||cameraMotion||cloudShafts>0||scattering>0;
       if(depth&&(renderer.capabilities.logarithmicDepthBuffer||(!renderer.capabilities.isWebGL2&&!renderer.extensions.has('WEBGL_depth_texture'))))throw new Error('此效果需要可采样的常规深度缓冲');
       select(style);allocate(depth);
       const ratio=renderer.getPixelRatio();
       const u=uniforms;
-      camera.updateWorldMatrix(true,false);
       u.clip_to_world.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
-      if (['party','anime','painted','watercolor'].includes(style)) {
+      if (cloudShafts>0||scattering>0||['party','anime','painted','watercolor'].includes(style)) {
         // The most intense visible directional source is the art key. Use a fixed studio direction only if absent.
         let key=null;
         scene.traverseVisible(object=>{
@@ -268,6 +331,10 @@ export function createPost(T,renderer,{channels=[]}={}){
         if(key){key.getWorldPosition(direction);key.target.getWorldPosition(lightTarget);direction.sub(lightTarget);}
         if(!key || direction.lengthSq()<1e-8)direction.set(-.52,.71,.48);
         direction.normalize();
+        lightInView.copy(direction).transformDirection(camera.matrixWorldInverse);
+        const projected=Math.hypot(lightInView.x,lightInView.y);
+        if(projected>.0001)u.sunUV.value.set(.5+lightInView.x/projected*.95,.5+lightInView.y/projected*.95);
+        else u.sunUV.value.set(.5,.5);
         u.eye_position.value.setFromMatrixPosition(camera.matrixWorld);
         u.view_axis.value.setFromMatrixColumn(camera.matrixWorld,2).normalize();
         u.brush_unit.value=values.brushWorldUnit??Math.max(.00001,(span[1]-span[0])*.014);
@@ -276,6 +343,8 @@ export function createPost(T,renderer,{channels=[]}={}){
       u.pixel.value.set(1/size.x,1/size.y);u.clip.value.set(camera.near,camera.far);u.focus.value.set(...span);
       u.ortho.value=camera.isOrthographicCamera?1:0;u.ratio.value=ratio;
       u.stops.value=exposure;u.saturation.value=saturation;u.temperature.value=temperature;u.blur.value=blur*ratio;
+      u.sceneContrast.value=contrast;u.aperture.value=dof*ratio;u.focalDepth.value=focusDistance;
+      u.shutter.value=cameraMotion?motionBlur:0;u.shaftStrength.value=cloudShafts;u.airScatter.value=scattering;
       u.lineWidth.value=(values.lineWidth??styleDefaults.lineWidth)*ratio;u.strength.value=mix;
       u.channelParam.value=channel?.parameter?(values[channel.parameter]??channel.defaultValue):0;
       renderer.setRenderTarget(target);
@@ -289,7 +358,7 @@ export function createPost(T,renderer,{channels=[]}={}){
       renderer.render(fullScene,fullCamera);draws++;
     },
     list:()=>Array.from(catalog.values(),ch=>({id:ch.id,label:ch.label??ch.id,inputs:ch.depth?['color','depth']:['color'],parameter:ch.parameter??null})),
-    read:()=>({active:!!target,style,inputs:target?(usesSubject?['color','depth','subjectDepth']:target.depthTexture?['color','depth']:['color']):[],passes:draws,
+    read:()=>({active:!!target,style,cameraMotion,inputs:target?(usesSubject?['color','depth','subjectDepth']:target.depthTexture?['color','depth']:['color']):[],passes:draws,
       fullscreenDrawsPerFrame:target?1:0,size:target?[target.width,target.height]:null}),
     dispose(){if(closed)return;closed=true;release();subjectDepth.release();geometry.dispose();for(const m of materials.values())m.dispose();materials.clear();}
   };

@@ -4794,5 +4794,5 @@ function addPrimitiveAttributes( geometry, primitiveDef, parser ) {
 
 }
 
-window.decodeAssetBytes=async bytes=>(await new GLTFLoader().parseAsync(bytes,'')).scene;window.decodeAsset=async encoded=>encoded.startsWith('assets/')?decodeAssetBytes(await (async()=>{const r=await fetch(encoded);if(!r.ok)throw Error('模型加载失败 '+r.status);return r.arrayBuffer()})()):(await new GLTFLoader().parseAsync(Uint8Array.from(atob(encoded),char=>char.charCodeAt(0)).buffer,'')).scene;
+window.decodeAssetBytes=async (bytes,plugins=[])=>{const loader=new GLTFLoader();for(const factory of plugins)loader.register(factory);return (await loader.parseAsync(bytes,'')).scene;};window.decodeAsset=async encoded=>encoded.startsWith('assets/')?decodeAssetBytes(await (async()=>{const r=await fetch(encoded);if(!r.ok)throw Error('模型加载失败 '+r.status);return r.arrayBuffer()})()):(await new GLTFLoader().parseAsync(Uint8Array.from(atob(encoded),char=>char.charCodeAt(0)).buffer,'')).scene;
 })();
