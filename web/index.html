@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f8f5"><title>GLB 风格台 · 环境美术</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="styles-lab.css"></head>
+<body class="lab"><header><div class="brand"><i class="mark" aria-hidden="true"><i></i><i></i><i></i></i><h1>GLB 风格台</h1></div>
+<a href="example.html" class="lab-link">宿主接入示例</a><button class="primary" id="openModel">打开本机 GLB</button><input id="modelFile" type="file" accept=".glb,model/gltf-binary" hidden></header>
+<main><section class="workspace"><div class="viewbar"><div><h2 id="modelName" class="sr">搪瓷邮筒</h2><select id="sample" aria-label="预览模型"><option value="postbox">搪瓷邮筒 · PBR 样件</option></select><small id="meshCount"></small></div><div class="view-actions"><select id="projection" aria-label="地图视角"><option value="iso">2.5D 等距轴测</option><option value="roam">3D 漫游</option></select><select id="illumination" aria-label="场景布光"><option value="source">原预览布光</option><option value="studio">材质摄影棚</option></select><button id="home">复位机位</button></div></div>
+<div class="viewport" id="viewport"><canvas id="view" tabindex="0" aria-label="模型视口，拖动或方向键旋转，滚轮缩放"></canvas><p id="load" role="status">正在读取 GLB…</p>
+<div class="framebar"><div class="segment compare" aria-label="画面对照"><button id="original" aria-pressed="false">A 原始</button><button id="styled" aria-pressed="true">B 风格</button></div></div></div>
+<div id="navigation" hidden aria-label="相机移动"><button data-move="left">左移</button><button data-move="up">前进</button><button data-move="down">后退</button><button data-move="right">右移</button></div><div class="foot"><span id="renderInfo"></span><span id="gesture">拖动平移　·　滚轮缩放</span></div></section>
+<aside><div class="ins-head"><h2>画风</h2><select id="collection" aria-label="画风库"><option value="all">全部 8 种</option><option value="directions">五种美术方向</option></select></div><div id="styles" aria-label="全屏画风选择"></div><p id="styleHint" class="info"></p><div id="parameters"></div>
+<p id="hit" class="info" aria-live="polite">点击模型可读取网格。</p><div class="preset"><h3>风格预设</h3><div class="file-actions"><button id="writePreset">导出 JSON</button><button id="readPreset">导入 JSON</button><input type="file" hidden id="presetFile" accept=".json,application/json"></div></div>
+<p id="notice" role="status" aria-live="polite"></p><details><summary>模型与接入</summary><p>支持自包含 GLB 2.0。模型在当前浏览器解码。视口内按 A / B 对照，方向键移动，+ / − 缩放。透视模式下拖动环视模型。</p><a href="gallery.jpg">八种画风同机位对照</a>　<a href="example.html">环境与色板接入示例</a></details></aside></main>
+<script src="assets/three-r160.js"></script><script type="module" src="src/style-lab.js"></script></body></html>
