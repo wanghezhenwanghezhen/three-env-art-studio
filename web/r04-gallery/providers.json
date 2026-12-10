@@ -1,8 +1,8 @@
 {
   "revision": "R04",
   "catalogSha256": "78b49c545860624aa6a9efb3771b1d53c2ff7a8c63e5a0ee02b36de4389c9565",
-  "catalogCommit": "ab9d21a4515df8c3413dcb7fd97d7bf229b6d58d",
-  "catalog": "https://github.com/wanghezhenwanghezhen/lowpoly-material-library/blob/ab9d21a4515df8c3413dcb7fd97d7bf229b6d58d/catalog/r04.json",
+  "catalogCommit": "420b3f25f90535427e9b1164be1b543b30a6aaaf",
+  "catalog": "https://github.com/wanghezhenwanghezhen/lowpoly-material-library/blob/420b3f25f90535427e9b1164be1b543b30a6aaaf/catalog/r04.json",
   "scopes": {
     "outdoor": {
       "index": "materials/outdoor/index.json",
@@ -42,5 +42,19 @@
       "P3"
     ]
   },
-  "review": "design_candidate"
+  "review": "design_candidate",
+  "directoryCommit": "420b3f25f90535427e9b1164be1b543b30a6aaaf",
+  "directory": {
+    "sha256": "338523c09be086992eaf963aa5b760e147f5ea0b6122ca6f00c5b3e72eb2a1de",
+    "entries": 518,
+    "branches": 20,
+    "scopes": [
+      "outdoor",
+      "indoor",
+      "objects",
+      "prefab"
+    ],
+    "source": "catalog/directory.js",
+    "R04RecipeRelease": "ab9d21a4515df8c3413dcb7fd97d7bf229b6d58d"
+  }
 }
