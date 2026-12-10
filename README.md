@@ -74,3 +74,22 @@ binding.dispose();
 - 限制 DPR 和像素预算；静帧按需绘制，雨雪、绕行动光按需连续绘制。无后期时可直出，颜色、深度和主体遮罩按通道申请。全屏合成采用一次绘制。Draco、Meshopt、KTX2 资源需宿主另配解码器。
 
 布光步骤参考[《场景地编全流程拆解》](https://blog.csdn.net/weixin_29009881/article/details/167151364)的主补光、烘焙与实时分工及天气联动。参数范围来自本工具与登记配方。Three.js、GLTFLoader、LTC 查表基于 Three.js r160，MIT 许可见[运行文件](web/assets/three-r160.js)。街区、邮筒与浏览器样片为本工具样例。
+
+## 浅池水材
+
+在街景着色台点「浅池水材」，同一机位可切换原材质与金融街 B 水材。初始为原材质。池边和俯视两个机位支持暂停水波后对比。随包示例使用米制试池，部署本机源网格时可打开 `water.html?site=finance-b` 查看实地水池。
+
+宿主可直接挂接 Z 向上、以米为单位的 `finance-b-waterland/1.0.0` 网格。水池需要独立的水面、池底和岸壁。水下石板、砖缝和湿坡跟随水材切换，岸顶和干岛保留原槽。草地由宿主管理。将下例放在 Three.js r160 的 WebGL2 场景中，调用方继续持有场景和渲染器。
+
+```js
+import {attachFinanceBWater} from './src/water/binding.js';
+
+const water = attachFinanceBWater(THREE, scene, renderer, site);
+water.setMode('lowpoly'); // 'original' 恢复原材质
+water.prepare(camera, {timeSeconds: 0});
+renderer.render(scene, camera);
+console.log(water.readback());
+water.dispose();
+```
+
+水材开启后，每帧在完整视口采集池底颜色、深度和水域遮罩，再绘制场景。原材质使用零次额外捕获。局部波环默认关闭。金融街 B 的湿石和吸收参数按浅池校准，实地合约可由宿主传入。基础模块来自 [Lowpoly Material Library 87e5af1](https://github.com/wanghezhenwanghezhen/lowpoly-material-library/tree/87e5af165556d632e9278c978e206c8b30cf2b7f/assets/water)，按 [Apache-2.0](web/src/water/LICENSE-Apache-2.0.txt) 分发。
